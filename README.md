@@ -1,5 +1,7 @@
 # Distributed Rate Limiting for Multi-Instance APIs
 
+## This is a public version of Project 3, not a real repo !
+
 Go research prototype exploring how API services can protect a shared backend from bursty or abusive traffic while preserving capacity for legitimate clients.
 
 ## Architecture
