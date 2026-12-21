@@ -1,0 +1,12 @@
+.git
+.agents
+.codex
+.aws
+artifacts
+bin
+docs
+*.test
+
+.secrets
+.env*
+secrets

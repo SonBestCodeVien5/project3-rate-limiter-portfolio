@@ -1,0 +1,10 @@
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+secrets/
+*.secret
+*.pem
+*.key
+artifacts/
+.secrets/
