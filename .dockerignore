@@ -10,3 +10,10 @@ docs
 .secrets
 .env*
 secrets
+__pycache__/
+*.py[cod]
+coverage.out
+*.pem
+*.key
+*.secret
+node_modules/

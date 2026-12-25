@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Project 3 · Demo Console</title>
+<style>
+:root{font:15px/1.5 system-ui,sans-serif;color:#203044;background:#f4f6f8}
+*{box-sizing:border-box}body{margin:0}
+header{background:#152a3a;color:white;padding:1.4rem max(1rem,calc((100vw - 1120px)/2))}
+header h1{margin:0;font-size:1.65rem}header p{margin:.25rem 0 0;color:#c4d3dc}
+header .hint{color:#c4d3dc}
+main{max-width:1120px;margin:1.3rem auto;padding:0 1rem 2rem;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:1rem;align-items:stretch}
+.card{min-width:0;background:white;border:1px solid #dce4e9;border-radius:12px;padding:1.25rem;box-shadow:0 2px 9px #18364a0a}
+#form-card{display:flex;flex-direction:column;min-height:0}
+h2{margin:0 0 .85rem;font-size:1.15rem}h3{margin:1.2rem 0 .6rem;font-size:.98rem}
+label{display:block;font-weight:650;margin:.85rem 0 .3rem}select,input,button{font:inherit;border-radius:7px}
+[hidden]{display:none!important}fieldset{border:1px solid #e0e8ed;border-radius:8px;margin:1rem 0;padding:.15rem .75rem .8rem;min-width:0}legend{font-weight:700;color:#36566b;padding:0 .3rem}
+select,input{width:100%;min-width:0;padding:.55rem .7rem;border:1px solid #bac9d3;background:white}
+button{border:0;background:#087c87;color:white;padding:.62rem .85rem;cursor:pointer;font-weight:700}
+button:hover:not(:disabled){background:#06656f}button:disabled{opacity:.55;cursor:default}button.secondary{background:#b7473b}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #efad35;outline-offset:2px}
+.hint{color:#5c6d7c;font-size:.87rem}.status{padding:.6rem .8rem;background:#eaf3f6;border-radius:7px;overflow-wrap:anywhere}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+.kpi{min-width:0;border:1px solid #e0e8ed;border-radius:9px;padding:.85rem;background:#fbfcfd}
+.kpi strong{display:block;font-size:1.3rem;color:#153449;font-variant-numeric:tabular-nums;line-height:1.2}
+.kpi span{display:block;color:#5a6f7d;font-size:.78rem;margin-top:.2rem}
+.kpi.good{background:#ebf7f5;border-color:#c8e9e3}.kpi.warn{background:#fff8ef;border-color:#f2dfc5}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}
+.fact{min-width:0;background:#f7f9fa;border-radius:6px;padding:.5rem .65rem}.fact small{display:block;color:#627584}.fact b{overflow-wrap:anywhere}
+details{border-top:1px solid #e6ebef;padding:.75rem 0}summary{cursor:pointer;font-weight:700;color:#36566b}
+pre{min-width:0;max-width:100%;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:310px;background:#f5f7f9;border:1px solid #e5eaee;border-radius:7px;padding:.8rem;font-size:.8rem}
+ul{padding-left:1.2rem;min-width:0}li{margin:.25rem 0;overflow-wrap:anywhere}
+#history{list-style:none;padding:0;margin-bottom:0;min-height:8rem;flex:1;contain:size;overflow-y:auto;overscroll-behavior:contain}#history button{display:block;width:100%;text-align:left;background:#f6f9fa;color:#244458;border:1px solid #e1e8ed;padding:.5rem .7rem;overflow-wrap:anywhere}
+#live .fact:only-child{grid-column:1/-1}
+#history button:hover{border-color:#70b5b7}.error{color:#a32424}.wide{grid-column:1/-1}a{color:#066d85}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#history{min-height:0;max-height:16rem;flex:initial;contain:none}.wide{grid-column:1}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header><div class="hint">PROJECT 3 / LOCAL PILOT</div><h1>Demo Console</h1><p>Quan sát rate limiting, concurrency và mức bảo vệ backend.</p></header>
+<main>
+<section class="card" id="form-card"><h2>Cấu hình lượt chạy</h2><form id="form">
+<label for="preset">Preset</label><select id="preset"><option value="mixed-none">Không limiter</option><option value="mixed-local">State cục bộ</option><option value="mixed-redis">State Redis dùng chung</option><option value="custom">Tùy chỉnh</option></select>
+<div id="baseline"><label for="rps">Tổng tải (RPS)</label><input id="rps" type="number" min="21" max="1000" value="120" required><p class="hint">5 client hợp lệ, tổng 20 RPS hợp lệ; 2 API instances; Fixed Window. Các giá trị này là preset pilot.</p></div>
+<div id="customFields" hidden>
+<fieldset><legend>Workload & topology</legend>
+<label for="profile">Workload</label><select id="profile"><option value="mixed">Mixed</option><option value="normal">Normal</option><option value="burst">Burst</option><option value="concurrent">Concurrent batch</option></select>
+<label for="instances">API instances</label><select id="instances"><option>1</option><option selected>2</option><option>4</option></select>
+<label for="totalRps">Tổng RPS</label><input id="totalRps" type="number" min="1" max="1000" value="120">
+<div id="legitField"><label for="legitRps">RPS client hợp lệ</label><input id="legitRps" type="number" min="0" max="1000" value="20"></div>
+<label for="duration">Thời lượng (giây)</label><input id="duration" type="number" min="3" max="30" value="6">
+<p id="profileNote" class="hint"></p>
+<div id="burstFields" hidden><label for="burstStart">Burst bắt đầu (giây)</label><input id="burstStart" type="number" min="1" max="29" value="2"><label for="burstDuration">Burst kéo dài (giây)</label><input id="burstDuration" type="number" min="1" max="29" value="2"><label for="burstRps">RPS pha burst</label><input id="burstRps" type="number" min="1" max="1000" value="200"></div>
+<div id="concurrentFields" hidden><label for="concurrentAt">Batch tại giây</label><input id="concurrentAt" type="number" min="0" max="29" value="2"><label for="concurrentCount">Số request cùng lúc</label><input id="concurrentCount" type="number" min="1" max="1000" value="100"></div>
+</fieldset>
+<fieldset><legend>Limiter & policy</legend>
+<label for="mode">State mode</label><select id="mode"><option value="redis">Redis dùng chung</option><option value="local">Cục bộ</option><option value="none">Tắt limiter</option></select>
+<label for="algorithm">Thuật toán</label><select id="algorithm"><option value="fixed-window">Fixed Window</option><option value="token-bucket">Token Bucket</option></select>
+<div id="fixedFields"><label for="limit">Limit / window</label><input id="limit" type="number" min="1" max="1000" value="20"><label for="windowMs">Window (ms)</label><input id="windowMs" type="number" min="100" max="9999" value="1000"></div>
+<div id="tokenFields" hidden><label for="capacity">Bucket capacity</label><input id="capacity" type="number" min="1" max="1000" value="20"><label for="refillRate">Refill / giây</label><input id="refillRate" type="number" min="1" max="1000" value="20"></div>
+<div id="failField"><label for="failPolicy">Khi Redis lỗi</label><select id="failPolicy"><option value="closed">Fail closed</option><option value="open">Fail open</option></select></div>
+<div id="outageField"><label><input id="redisOutage" type="checkbox" style="width:auto"> Pause Redis của research run 2 giây tại giây 10</label></div>
+</fieldset>
+<fieldset><legend>Backend</legend><label for="backendCapacity">Capacity</label><input id="backendCapacity" type="number" min="1" max="100" value="10"><label for="backendService">Service time (ms)</label><input id="backendService" type="number" min="0" max="1000" value="50"></fieldset>
+<p class="hint">Giới hạn là biên an toàn cho demo. Cấu hình yêu cầu và Compose đã resolve được lưu theo Run ID.</p>
+</div>
+<label for="repetitions">Số lượt lặp</label><input id="repetitions" type="number" min="1" max="3" value="1" required>
+<label><input id="monitoring" type="checkbox" style="width:auto"> Thu metrics vào Prometheus cho run này</label><p class="hint">Chỉ đăng ký API/backend của run hiện tại; cần monitoring stack đang chạy.</p>
+<p id="preview" class="status"></p><button id="run" type="submit">Chạy benchmark</button> <button id="cancel" class="secondary" type="button" disabled>Hủy run</button>
+</form><p id="message" role="status"></p><h3>Run gần đây</h3><ul id="history"></ul></section>
+<section class="card">
+<h2>Trạng thái & kết quả</h2><p id="state" class="status">Chưa chọn run.</p>
+<label for="resultRepeat">Lượt xem kết quả</label><select id="resultRepeat" disabled><option>Chưa có lượt</option></select>
+<p id="analysisStatus" class="status" role="status"></p>
+<div id="kpis" class="kpis" aria-label="Chỉ số chính"></div>
+<p id="resultNote" class="hint">Chỉ số cuối lượt xuất hiện sau khi load generator drain.</p>
+<h3>Cấu hình thực tế</h3><div id="config" class="facts"></div>
+<h3>Metrics đang chạy</h3><p class="hint">Snapshot counter tích lũy từ khi container khởi động; không phải delta hay kết quả cuối.</p><div id="live" class="facts"></div>
+<details><summary>Summary JSON theo lượt</summary><pre id="summary">Chưa có summary.</pre></details>
+<details><summary>Live sample JSON</summary><pre id="metrics">Chưa có sample.</pre></details>
+</section>
+<section class="card wide"><h2>So sánh các lượt đã lưu</h2><p class="hint">Chọn đúng một lượt mỗi mode. Chỉ hiện bảng khi evidence cấu hình khớp; không xếp hạng hoặc gộp percentile.</p><div class="facts"><label>Không limiter<input id="compareNoneSearch" type="search" placeholder="Tìm theo ID hoặc nội dung" aria-label="Tìm lượt không limiter"><select id="compareNone"></select></label><label>Local<input id="compareLocalSearch" type="search" placeholder="Tìm theo ID hoặc nội dung" aria-label="Tìm lượt Local"><select id="compareLocal"></select></label><label>Redis<input id="compareRedisSearch" type="search" placeholder="Tìm theo ID hoặc nội dung" aria-label="Tìm lượt Redis"><select id="compareRedis"></select></label></div><button id="compare" type="button">Kiểm tra và so sánh</button><p id="compareStatus" role="status"></p><div id="comparison" style="overflow:auto"></div></section>
+<section class="card wide"><h2>Artifacts</h2><p class="hint">Tải dữ liệu thô, cấu hình và log để kiểm tra lại phép đo.</p><details><summary>Xem và tải tệp</summary><ul id="artifacts"></ul></details></section>
+<section class="card wide"><h2>Stack mặc định · quan sát và thử request</h2><p class="hint">Đọc từ cổng loopback của Compose mặc định, độc lập với runner research. Bật bằng <code>docker compose up -d --build --wait</code>.</p><div id="demoCards" class="facts"></div><button id="sample" type="button">Gửi một request mẫu</button><p id="sampleResult" role="status"></p><details><summary>Snapshot JSON</summary><pre id="demo">Đang lấy snapshot…</pre></details></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let current = null, activeExists = false, resultData = null, comparisonRuns = [];
+const terminal = new Set(['completed','failed','canceled','cleanup-error','interrupted']);
+const val = id => Number($(id).value);
+function toggleGroup(id,show){const group=$(id);group.hidden=!show;for(const field of group.querySelectorAll('input,select'))field.disabled=!show;}
+function preview(){const custom=$('preset').value==='custom';$('preview').textContent=custom?`${$('profile').value} · ${$('mode').value} / ${$('algorithm').value} · ${$('instances').value} API · ${$('duration').value}s · ${$('repetitions').value} lượt`:`${$('preset').selectedOptions[0].textContent} · ${$('rps').value} RPS · ${$('repetitions').value} lượt`;}
+function syncForm(){const custom=$('preset').value==='custom';toggleGroup('baseline',!custom);toggleGroup('customFields',custom);if(!custom)$('redisOutage').checked=false;if(custom){const profile=$('profile').value,mode=$('mode').value;if(mode==='none')$('algorithm').value='fixed-window';if(mode!=='redis')$('failPolicy').value='closed';toggleGroup('legitField',profile==='mixed'||profile==='burst');toggleGroup('burstFields',profile==='burst');toggleGroup('concurrentFields',profile==='concurrent');toggleGroup('fixedFields',$('algorithm').value==='fixed-window');toggleGroup('tokenFields',$('algorithm').value==='token-bucket');toggleGroup('failField',mode==='redis');const showOutage=mode==='redis'&&profile==='normal';toggleGroup('outageField',showOutage);if(!showOutage)$('redisOutage').checked=false;$('algorithm').disabled=mode==='none';$('profileNote').textContent=profile==='normal'?'Toàn bộ RPS là traffic hợp lệ.':profile==='concurrent'?'RPS được lưu làm nhãn; workload thực tế là số request trong batch.':'RPS hợp lệ phải không vượt tổng RPS.';}preview();}
+for(const id of ['preset','rps','repetitions','profile','mode','algorithm','instances','duration','totalRps','legitRps'])$(id).addEventListener('input',syncForm);
+syncForm();
+async function api(path, options){ const response=await fetch(path,options); const value=await response.json(); if(!response.ok) throw Error(value.error || `HTTP ${response.status}`); return value; }
+function link(list, label, href){const li=document.createElement('li'), a=document.createElement('a'); a.textContent=label; a.href=href; li.append(a); list.append(li);}
+const fmt = value => typeof value==='number' ? new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2}).format(value) : '—';
+function tile(value,label,kind=''){const item=document.createElement('div'),strong=document.createElement('strong'),caption=document.createElement('span');item.className='kpi '+kind;strong.textContent=value;caption.textContent=label;item.append(strong,caption);$('kpis').append(item);}
+function fact(target,label,value){const item=document.createElement('div'),name=document.createElement('small'),content=document.createElement('b');item.className='fact';name.textContent=label;content.textContent=value??'—';item.append(name,content);target.append(item);}
+function renderResult(data){
+  const selector=$('resultRepeat'), previous=resultData?.run.id===data.run.id?selector.value:'1';resultData=data;
+  selector.replaceChildren();for(let i=1;i<=data.run.request.repetitions;i++){const option=document.createElement('option');option.value=String(i);option.textContent=`Lượt ${i}${data.summaries[String(i)]?' · có summary':' · chưa có summary'}`;selector.append(option);}selector.disabled=false;selector.value=previous;
+  if(!selector.value)selector.value='1';
+  $('kpis').replaceChildren();const s=data.summaries[selector.value],a=data.analyses?.[selector.value];
+  const statusLabels={not_applicable:'Không áp dụng',inconclusive:'Chưa đủ bằng chứng',inconclusive_with_observed_violations:'Chưa đủ bằng chứng; có vi phạm quan sát được',observed_violations:'Quan sát thấy vi phạm',no_violation_observed_within_trace:'Chưa quan sát thấy vi phạm trong trace'};
+  $('analysisStatus').textContent=a?`Analyzer: ${statusLabels[a.oracle?.status]||a.oracle?.status||'Thiếu trạng thái oracle'}. Chỉ phản ánh phạm vi trace; không kết luận nghiên cứu thành công.`:'Chưa có analysis.json hợp lệ cho lượt này; xem log và artifacts.';
+  if(s){
+    const noLegitimate=data.run.request.custom?.profile==='concurrent'||s.legitimate_sent===0;
+    tile(fmt(s.sent),'Request đã gửi');tile(fmt(s.http_2xx),'HTTP 2xx','good');tile(fmt(s.http_429),'Từ chối 429','warn');
+    tile(noLegitimate?'Không áp dụng':fmt(s.legitimate_goodput_per_second)+'/s','Goodput hợp lệ','good');
+    tile(noLegitimate?'Không áp dụng':s.legitimate_successful===0?'Không có mẫu thành công':fmt(s.legitimate_success_latency?.p95_ms)+' ms','P95 client hợp lệ thành công');
+    tile(fmt(s.backend_confirmed_arrivals),'Backend arrivals xác nhận');tile(fmt(s.generator_dropped),'Generator bỏ request','warn');
+    const instances=data.run.request.custom?.instances||2, counters=Array.from({length:instances},(_,i)=>a?.counter_deltas?.[`api${i+1}`]?.limiter_errors);
+    tile(counters.every(v=>typeof v==='number')?fmt(counters.reduce((sum,v)=>sum+v,0)):'Thiếu counters','Lỗi limiter · delta mọi API','warn');
+    const missing=[];if(!a)missing.push('analysis.json');if(counters.some(v=>typeof v!=='number'))missing.push('limiter_errors before/after của API');if(a?.evidence?.summary_counts_match_trace===false)missing.push('summary không khớp trace');if(a?.evidence?.trace_has_unknown_decisions)missing.push('trace có quyết định chưa biết');
+    $('resultNote').textContent=`5xx ${fmt(s.http_5xx)} · timeout ${fmt(s.timeouts)}. ${missing.length?'Bằng chứng thiếu/không đầy đủ: '+missing.join('; ')+'. ':''}${a?.oracle?.reason||a?.oracle?.coverage_note||''} Arrivals là header xác nhận phía client; xem backend counters trong artifacts.`;
+  }
+  else $('resultNote').textContent='Chưa có summary hợp lệ cho lượt này; chỉ số xuất hiện sau khi load generator drain.';
+  $('config').replaceChildren();const p=data.resolved_policy,b=data.resolved_backend;
+  if(p){const c=data.run.request.custom;fact($('config'),'Workload',c?.profile||'mixed');fact($('config'),'API instances',c?.instances||2);fact($('config'),'Mode',p.mode);fact($('config'),'Thuật toán',p.algorithm);fact($('config'),'Fail policy',p.fail_policy);fact($('config'),'Quota',p.mode==='none'?'Không áp dụng':p.algorithm==='token-bucket'?`${p.capacity} tokens · ${p.rate_per_sec}/s`:`${p.limit} / ${p.window_ms} ms`);fact($('config'),'Backend capacity',b?.BACKEND_CAPACITY);fact($('config'),'Backend service time',b?.BACKEND_SERVICE_TIME);}
+  else fact($('config'),'Trạng thái','Chờ runner resolve Compose');
+}
+$('resultRepeat').addEventListener('change',()=>{if(resultData)renderResult(resultData);});
+function renderLive(sample){$('metrics').textContent=JSON.stringify(sample,null,2);$('live').replaceChildren();if(!sample.samples){fact($('live'),'Live sample',sample.status||'Chưa có snapshot');return;}for(const name of Object.keys(sample.samples).sort()){const s=sample.samples[name];fact($('live'),name,!s?'Chưa lấy được sample':name==='backend'?`Arrivals ${fmt(s.arrivals)} · overload ${fmt(s.overload)}`:`Requests ${fmt(s.requests)} · allow ${fmt(s.allowed)} · reject ${fmt(s.rejected)}`);}}
+async function refreshHistory(){ const runs=await api('/api/runs'); runs.sort((a,b)=>b.started_at.localeCompare(a.started_at)); fillComparisonSelectors(runs); activeExists=runs.some(r=>!terminal.has(r.state)); $('run').disabled=activeExists; $('history').replaceChildren(); for(const r of runs) { const li=document.createElement('li'), b=document.createElement('button'); b.type='button'; b.textContent=`${r.request.case} · ${r.state} · …${r.id.slice(-6)}`; b.addEventListener('click',()=>{current=r.id;refresh();}); li.append(b); $('history').append(li); } if(!current && runs.length) current=runs[0].id; }
+async function refresh(){ if(!current) return; try { const data=await api(`/api/runs/${current}`), r=data.run; $('state').textContent=`${r.id} · ${r.request.case} · ${r.state} (${data.phase})${r.error ? ' · '+r.error : ''}`; $('state').classList.toggle('error',r.state==='failed'||r.state==='cleanup-error'); $('run').disabled=activeExists; $('cancel').disabled=terminal.has(r.state)||r.cancel_requested; $('summary').textContent=Object.keys(data.summaries).length?JSON.stringify(data.summaries,null,2):'Chưa có summary.'; renderResult(data); if(!terminal.has(r.state)) renderLive(await api(`/api/runs/${current}/metrics`)); else renderLive({status:'Run đã kết thúc. Xem metrics before/after trong artifacts.'}); const names=await api(`/api/runs/${current}/artifacts`); $('artifacts').replaceChildren(); names.sort(); for(const name of names) link($('artifacts'),name,`/api/runs/${current}/artifacts/${name.split('/').map(encodeURIComponent).join('/')}`); const monitored=names.find(name=>name.endsWith('/monitoring.json'));if(r.request.monitoring&&terminal.has(r.state)&&monitored){const info=await api(`/api/runs/${current}/artifacts/${monitored.split('/').map(encodeURIComponent).join('/')}`);if(info.status==='complete'&&info.grafana_url){const a=document.createElement('a');a.href=info.grafana_url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Mở metrics của run trong Grafana';$('state').append(' · ',a);}} } catch(e) { $('message').textContent=e.message; } }
+
+function fillComparisonSelectors(runs){
+  comparisonRuns=runs;
+  for(const id of ['compareNone','compareLocal','compareRedis']){
+    const select=$(id),previous=select.value,query=$(id+'Search').value.trim().toLocaleLowerCase();select.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='Chọn run / lượt';select.append(blank);
+    const choices=[];for(const r of runs.filter(r=>r.state==='completed'))for(let i=1;i<=r.request.repetitions;i++){const text=`${r.request.case} · …${r.id.slice(-6)} · lượt ${i}`;choices.push({value:JSON.stringify([r.id,r.request.case,i]),text,id:r.id});}
+    const matches=choices.filter(c=>!query||c.text.toLocaleLowerCase().includes(query)||c.id.toLocaleLowerCase().includes(query));
+    for(const c of matches){const option=document.createElement('option');option.value=c.value;option.textContent=c.text;select.append(option);}
+    if(previous&&!matches.some(c=>c.value===previous)){const retained=choices.find(c=>c.value===previous);if(retained){const option=document.createElement('option');option.value=retained.value;option.textContent=`${retained.text} · đang chọn`;select.append(option);}}
+    select.value=previous;
+  }
+}
+for(const id of ['compareNone','compareLocal','compareRedis'])$(id+'Search').addEventListener('input',()=>fillComparisonSelectors(comparisonRuns));
+function stable(value){if(value===undefined)return "null";if(Array.isArray(value))return JSON.stringify(value.map(v=>JSON.parse(stable(v))));if(value&&typeof value==='object')return JSON.stringify(Object.fromEntries(Object.keys(value).sort().map(k=>[k,JSON.parse(stable(value[k]))])));return JSON.stringify(value);}
+function imageIdentity(image,inspect,errors){
+  const exact={id:image.ID,platform:image.Platform};if(inspect===undefined||inspect===null)return exact;
+  if(!Array.isArray(inspect)){errors.push('image-inspect sai định dạng');return exact;}
+  const matches=inspect.filter(item=>item?.Id===image.ID),item=matches[0];
+  if(matches.length!==1||item?.RootFS?.Type!=='layers'||!Array.isArray(item.RootFS.Layers)||!item.RootFS.Layers.length||item.RootFS.Layers.some(layer=>typeof layer!=='string'||!/^sha256:[a-f0-9]{64}$/.test(layer))||!item.Config||typeof item.Config!=='object'||Array.isArray(item.Config)||!item.Os||!item.Architecture){errors.push('image-inspect thiếu hoặc không khớp ID '+image.ID);return exact;}
+  return {layers:item.RootFS.Layers,config:item.Config,os:item.Os,arch:item.Architecture,variant:item.Variant||'',platform:image.Platform};
+}
+function comparisonContext(e){
+  const m=e.metadata,p=e.policy,c=e.compose,errors=[];
+  if(!m?.config||!m.git_revision||!m.workload_version)errors.push('thiếu metadata workload/revision');
+  if(m?.git_status_porcelain!==''||e.gitStatus.trim()!=='')errors.push('working tree không sạch hoặc thiếu evidence');
+  if(e.revision.trim()!==m?.git_revision)errors.push('revision metadata khác runner');
+  if(!p||!['none','local','redis'].includes(p.mode)||p.state_reset!==true)errors.push('policy thiếu hoặc không reset state');
+  for(const key of ['algorithm','fail_policy','limit','window_ms','capacity','rate_per_sec'])if(p?.[key]===undefined||p[key]===null)errors.push('thiếu policy '+key);
+  if(!e.summary?.run_id||e.summary.run_id!==m?.config?.run_id||e.summary.run_id!==e.caseRepeat)errors.push('run_id summary/metadata khác lượt đã chọn');
+  const services=c?.services,apis=Object.keys(services||{}).filter(k=>/^api[1-4]$/.test(k)).sort();
+  if(!apis.length||!services?.backend?.environment||!services?.nginx||!services?.redis)errors.push('thiếu topology/backend');
+  const environments={};for(const name of Object.keys(services||{}).sort()){const service=services[name];environments[name]={environment:{...service.environment},image:service.image,command:service.command,ports:service.ports};if(apis.includes(name)){const env=environments[name].environment;if(env.MODE!==p?.mode||env.ALGORITHM!==p?.algorithm)errors.push(`${name}: Compose khác policy`);delete env.MODE;delete env.NAMESPACE;}}
+  const images={};for(const image of e.images||[]){const match=image.ContainerName?.match(/-(api[1-4]|backend|redis|nginx)-1$/);if(match&&image.ID)images[match[1]]=imageIdentity(image,e.imageInspect,errors);}
+  if([...apis,'backend','redis','nginx'].some(name=>!images[name])||!e.baseImages.trim())errors.push('thiếu image identity');
+  for(const key of ['profile','duration_ns','rps','legitimate_rps','legitimate_clients','max_inflight','timeout_ns','max_schedule_lag_ns'])if(m?.config?.[key]===undefined)errors.push('thiếu workload '+key);
+  for(const key of ['go_version','os','arch','cpu_count','gomaxprocs','hostname'])if(m?.[key]===undefined)errors.push('thiếu runtime '+key);
+  if(!services?.backend?.environment?.BACKEND_CAPACITY||!services?.backend?.environment?.BACKEND_SERVICE_TIME)errors.push('thiếu backend settings');
+  if(!e.nginx?.trim())errors.push('thiếu cấu hình load balancer');
+  const workload={...m?.config};for(const key of ['run_id','mode_label','algorithm_label','fail_policy_label'])delete workload[key];
+  const policy={...p};delete policy.mode;delete policy.namespace;
+  return {errors,mode:p?.mode,fields:{workload,workload_version:m?.workload_version,revision:m?.git_revision,runtime:{go:m?.go_version,os:m?.os,arch:m?.arch,cpu:m?.cpu_count,gomaxprocs:m?.gomaxprocs,hostname:m?.hostname},policy,topology:environments,nginx:e.nginx,images,baseImages:e.baseImages.trim()}};
+}
+function comparisonProblems(evidence){
+  const contexts=evidence.map(comparisonContext),problems=[];
+  contexts.forEach((c,i)=>{for(const error of c.errors)problems.push(`${['none','local','redis'][i]}: ${error}`);if(c.mode!==['none','local','redis'][i])problems.push(`Ô ${i+1}: mode thực tế ${c.mode||'thiếu'}`);});
+  for(const key of Object.keys(contexts[0].fields))if(contexts.some(c=>stable(c.fields[key])!==stable(contexts[0].fields[key])))problems.push(`Khác cấu hình: ${key}`);
+  return problems;
+}
+async function compareSaved(){
+  $('comparison').replaceChildren();$('compareStatus').textContent='Đang đọc artifacts…';
+  try{
+    const evidence=await Promise.all(['compareNone','compareLocal','compareRedis'].map(async id=>{
+      if(!$(id).value)throw Error('Cần chọn đủ ba run/lượt.');const [run,caseName,repeat]=JSON.parse($(id).value),prefix=`/api/runs/${encodeURIComponent(run)}/artifacts/`,dir=`${encodeURIComponent(caseName+'-repeat-'+repeat)}/`;
+      async function read(name,json=true,optional=false){const response=await fetch(prefix+name);if(optional&&response.status===404)return null;if(!response.ok)throw Error(`Thiếu artifact ${name} (${run})`);return json?response.json():response.text();}
+      const [metadata,policy,compose,images,baseImages,revision,gitStatus,summary,analysis,nginx,imageInspect]=await Promise.all([read(dir+'load/metadata.json'),read(dir+'policy.json'),read(dir+'compose-resolved.json'),read(dir+'images.json'),read(dir+'base-image-digests.txt',false),read('git-revision.txt',false),read('git-status.txt',false),read(dir+'load/summary.json'),read(dir+'analysis.json'),read(dir+'topology/nginx.conf',false),read(dir+'image-inspect.json',true,true)]);return {metadata,policy,compose,images,baseImages,revision,gitStatus,summary,analysis,nginx,imageInspect,run,repeat,caseRepeat:caseName+'-repeat-'+repeat};
+    }));
+    const problems=comparisonProblems(evidence);if(problems.length){$('compareStatus').textContent='Từ chối so sánh: '+problems.join('; ');const detail=document.createElement('pre');detail.textContent=JSON.stringify(evidence.map(e=>comparisonContext(e)),null,2);$('comparison').append(detail);return;}
+    const table=document.createElement('table');
+    const rows=[['Chỉ số','Không limiter','Local','Redis'],['Run / lượt',...evidence.map(e=>`${e.run} / ${e.caseRepeat}`)],['Goodput hợp lệ /s',...evidence.map(e=>e.summary.legitimate_sent===0?'Không áp dụng':fmt(e.summary.legitimate_goodput_per_second))],...['p95_ms','p99_ms'].map(key=>[key==='p95_ms'?'P95 hợp lệ thành công (ms)':'P99 hợp lệ thành công (ms)',...evidence.map(e=>e.summary.legitimate_sent===0?'Không áp dụng':e.summary.legitimate_successful===0?'Không có mẫu':fmt(e.summary.legitimate_success_latency?.[key]))]),...[['http_429','Từ chối 429'],['http_5xx','Lỗi dịch vụ 5xx'],['timeouts','Request timeout'],['transport_errors','Lỗi truyền tải'],['generator_dropped','Generator bỏ request']].map(([key,label])=>[label,...evidence.map(e=>fmt(e.summary[key]))]),...[['arrivals','Request đến backend · delta'],['overload','Backend quá tải · delta']].map(([key,label])=>[label,...evidence.map(e=>fmt(e.analysis.counter_deltas?.backend?.[key]))]),['Lỗi limiter · delta mọi API',...evidence.map(e=>{const apis=Object.keys(e.compose.services).filter(k=>/^api[1-4]$/.test(k)),counts=apis.map(k=>e.analysis.counter_deltas?.[k]?.limiter_errors);return counts.every(v=>typeof v==='number')?fmt(counts.reduce((sum,v)=>sum+v,0)):'Thiếu counters';})],['Oracle · phạm vi trace',...evidence.map(e=>({not_applicable:'Không áp dụng',inconclusive:'Chưa đủ bằng chứng',inconclusive_with_observed_violations:'Chưa đủ bằng chứng; có vi phạm quan sát được',observed_violations:'Quan sát thấy vi phạm',no_violation_observed_within_trace:'Chưa quan sát thấy vi phạm trong trace'}[e.analysis.oracle?.status]||e.analysis.oracle?.status||'Thiếu trạng thái oracle'))]];
+    for(const [i,row] of rows.entries()){const tr=document.createElement('tr');for(const [j,value] of row.entries()){const header=i===0||j===0,cell=document.createElement(header?'th':'td');if(header)cell.scope=i===0?'col':'row';cell.textContent=value;cell.style.padding='.5rem';tr.append(cell);}table.append(tr);}$('comparison').append(table);$('compareStatus').textContent='Cấu hình và nội dung image khớp. Số liệu riêng từng lượt; cần kiểm tra clock, tải thực và oracle trước khi diễn giải.';
+  }catch(error){$('compareStatus').textContent='Từ chối so sánh: '+error.message;}
+}
+$('compare').addEventListener('click',compareSaved);
+
+async function refreshDemo(){try{const data=await api('/api/demo');$('demo').textContent=JSON.stringify(data,null,2);$('demoCards').replaceChildren();for(const name of ['api1','api2','backend']){const s=data.samples[name];fact($('demoCards'),name,s?.error?'Không kết nối':name==='backend'?`Arrivals ${fmt(s.arrivals)} · overload ${fmt(s.overload)}`:`Requests ${fmt(s.requests)} · reject ${fmt(s.rejected)}`);}}catch(e){$('demo').textContent=e.message;}}
+$('sample').addEventListener('click',async()=>{try{$('sampleResult').textContent=JSON.stringify(await api('/api/demo/request',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}));await refreshDemo();}catch(e){$('sampleResult').textContent=e.message;}});
+$('form').addEventListener('submit',async e=>{e.preventDefault();$('message').textContent='';const custom=$('preset').value==='custom',profile=$('profile').value;const config={case:$('preset').value,repetitions:val('repetitions'),mixed_rps:custom?0:val('rps'),monitoring:$('monitoring').checked};if(custom)config.custom={profile,mode:$('mode').value,algorithm:$('algorithm').value,fail_policy:$('failPolicy').value,instances:val('instances'),rps:val('totalRps'),legitimate_rps:profile==='normal'?val('totalRps'):profile==='concurrent'?0:val('legitRps'),duration_seconds:val('duration'),limit:val('limit'),window_ms:val('windowMs'),capacity:val('capacity'),refill_rate:val('refillRate'),backend_capacity:val('backendCapacity'),backend_service_ms:val('backendService'),burst_start_seconds:val('burstStart'),burst_duration_seconds:val('burstDuration'),burst_rps:val('burstRps'),concurrent_at_seconds:val('concurrentAt'),concurrent_count:val('concurrentCount'),redis_outage:$('redisOutage').checked};try{const run=await api('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config)});current=run.id;await refreshHistory();await refresh();}catch(err){$('message').textContent=err.message;}});
+$('cancel').addEventListener('click',async()=>{ if(!current)return; try{await api(`/api/runs/${current}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refresh();}catch(err){$('message').textContent=err.message;} });
+refreshHistory().then(refresh).catch(e=>{$('message').textContent=e.message});
+refreshDemo();setInterval(refreshDemo,5000);
+setInterval(async()=>{if(current){await refresh();await refreshHistory();}},2500);
+</script>
+</html>

@@ -8,3 +8,9 @@ secrets/
 *.key
 artifacts/
 .secrets/
+__pycache__/
+*.py[cod]
+coverage.out
+*.test
+/bin/
+node_modules/

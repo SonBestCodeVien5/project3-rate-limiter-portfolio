@@ -1,46 +1,46 @@
-# Distributed Rate Limiting for Multi-Instance APIs
+# Rate limiter phân tán cho API nhiều instance
 
-## This is a public version of Project 3, not a real repo !
+Đây là phiên bản công khai, độc lập của Project 3. Đề tài nghiên cứu cách giới hạn lưu lượng đến nhiều API instance để giảm quá tải backend khi có traffic tăng đột biến hoặc lạm dụng, đồng thời giữ khả năng phục vụ client hợp lệ. Flash sale chỉ là bối cảnh giả định; prototype không phải API gateway hay hệ thống production.
 
-Go research prototype exploring how API services can protect a shared backend from bursty or abusive traffic while preserving capacity for legitimate clients.
+## Đọc nhanh
 
-## Architecture
+- [Kết quả, ý nghĩa và giới hạn](docs/KET_QUA.md)
+- [Bảng kết quả đầy đủ cho 46 cấu hình](docs/BANG_KET_QUA.md)
+- [Cách chạy prototype và kiểm tra](docs/TAI_LAP.md)
 
-```text
-Clients → Nginx load balancer → API instances → Simulated backend
-                                  ↕
-                             Redis shared state
+## Bài toán và giải pháp
+
+Rate limiter so sánh Fixed Window (quota theo cửa sổ thời gian) với Token Bucket (bucket token được nạp lại theo tốc độ cấu hình), và state riêng từng API với state dùng chung qua Redis. Redis Lua script cập nhật quota atomic để các API instance cùng ra quyết định trên một trạng thái chung. Nginx phân phối request qua các API; backend mô phỏng có capacity giới hạn.
+
+```mermaid
+flowchart LR
+    C[Client hợp lệ và traffic bất thường] --> N[Nginx phân phối request]
+    N --> A1[API instance 1 + rate limiter]
+    N --> A2[API instance 2 + rate limiter]
+    A1 <--> R[(Redis shared state)]
+    A2 <--> R
+    A1 --> B[Backend mô phỏng có capacity giới hạn]
+    A2 --> B
 ```
 
-Compares **Fixed Window** and **Token Bucket**, with local or shared Redis state. Redis Lua scripts make quota updates atomic across API instances; policies are statically configured.
+## Kết quả chính bằng ngôn ngữ đơn giản
 
-- [Go API and backend](internal/server/)
-- [Limiter implementations](internal/limiter/): [local](internal/limiter/local.go), [Fixed Window Lua](internal/limiter/fixed_window.lua), [Token Bucket Lua](internal/limiter/token_bucket.lua)
-- [Controlled workload generator](cmd/loadgen/)
+Trong một workload mixed đã định trước, khi không có limiter, backend mô phỏng bị quá tải median 1.575 request và phục vụ client hợp lệ khoảng 7.822 request/s. Với Redis Token Bucket, backend quá tải median 12 request còn legitimate goodput khoảng 19.924 request/s. Điều này cho thấy limiter giúp trong workload cụ thể này; không dự đoán kết quả cho backend production hoặc mọi traffic pattern.
 
-## Evaluation
+Ở 250 request/s, backend mô phỏng không xử lý kịp và goodput giữ quanh 191 request/s dù tăng số API instance. Đây là giới hạn của backend trong cấu hình đo, không phải bằng chứng rằng API tự scale. Khi Redis bị pause, fail-open tiếp tục cho request đi qua còn fail-closed từ chối request không kiểm tra được quota; đây là demo outage có giới hạn, không phải bảo đảm HA production.
 
-Baseline: **138 accepted runs across 46 configurations**, three repetitions each, covering normal, burst and mixed traffic, scaling topologies and a bounded Redis outage.
+Trace HTTP chưa đủ để xác nhận Fixed Window tuân thủ quota trên toàn bộ cửa sổ; kết luận correctness vẫn là chưa đủ bằng chứng. Ba lần lặp cho mỗi cấu hình chỉ tạo thống kê mô tả, không có kiểm định ý nghĩa thống kê. Bảng có metric và caveat đầy đủ tại [kết quả](docs/KET_QUA.md) và [bảng 46 cấu hình](docs/BANG_KET_QUA.md).
 
-In the simulated mixed workload, median backend overload fell from **1,575** without a limiter to **12** with Redis Token Bucket (**99.2% lower**). Legitimate-client goodput rose from **7.822** to **19.924 requests/s**. Excess requests received HTTP 429. These results apply to the simulated workload. The baseline traces provided insufficient coverage to establish Fixed Window correctness.
+## Mã nguồn và chạy thử
 
-## Run and test
-
-Requirements: Docker Compose v2, `curl`, and Go 1.26.1 or later for tests.
+[API/backend](internal/server/), [cài đặt limiter](internal/limiter/), [load generator](cmd/loadgen/) và [scripts phân tích/kiểm tra](scripts/) là các phần chính. Hướng dẫn lệnh chạy prototype, unit checks và monitoring demo ở [tái lập](docs/TAI_LAP.md).
 
 ```bash
 docker compose up -d --build --wait
 curl -i -X POST -H 'X-Client-ID: buyer-1' http://localhost:8080/work
 curl http://localhost:18083/metrics
 docker compose down
+scripts/verify.sh
 ```
 
-Defaults: two API instances, Redis Fixed Window, quota 20 per 1 s, backend capacity 10, 50 ms service time. `X-Client-ID` identifies a workload client, not authentication. Try `ALGORITHM=token-bucket MODE=local docker compose up -d --build --wait` for local Token Bucket.
-
-```bash
-go test ./...
-```
-
-## Optional monitoring
-
-See [Compose observability overlay](compose.observability.yaml) and [monitoring files](deploy/monitoring/). Requires `openssl`, a local Grafana password file referenced by `GRAFANA_ADMIN_PASSWORD_FILE`, and a trusted Docker host; Alloy mounts `/var/run/docker.sock` for container log collection. Stop the core stack first because the stacks share ports.
+`X-Client-ID` là nhãn workload, không phải xác thực. Chạy test và prototype không tái lập các số liệu thí nghiệm đã công bố. Các raw trace, logs môi trường, archive và tài liệu cá nhân đã được loại khỏi phiên bản công khai; các bảng tổng hợp giữ lại kết quả cần cho phần trình bày nhưng không đủ để tính lại từng con số độc lập.
